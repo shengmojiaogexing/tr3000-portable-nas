@@ -37,6 +37,7 @@
   - [三、公网 VPS 端部署（云盘 / 分享 / FTP / 控制面板）](#三公网-vps-端部署云盘--分享--ftp--控制面板)
   - [四、多域名 HTTPS 与 443 端口 SNI 透明分流](#四多域名-https-与-443-端口-sni-透明分流)
   - [五、原生接入 ZERO STUDIO 中控台](#五原生接入-zero-studio-中控台)
+  - [六、全场景自愈看门狗（可选，强烈推荐）](#六全场景自愈看门狗可选强烈推荐)
 - [项目结构](#项目结构)
 - [常见问题](#常见问题)
 - [支持与赞赏](#支持与赞赏)
@@ -67,6 +68,7 @@
 | 🚀 **IPv6 自动探测满速直连** | TR3000 端以原生 C 语言 `uhttpd` 开启 `[::]:18099` 只读高速通道；网页自动探测访客 IPv6 连通性，打通时直连家宽跑满上行（不绕道 VPS），不通则无感回退 |
 | 📂 **公网免脚本直连 FTP** | 基于 `pyftpdlib` + `mount --bind` 实体目录绑定 + **GB18030 / UTF-8 自动协商**，Windows 资源管理器、FileZilla 与手机端均中文无乱码，朋友无需跑任何脚本 |
 | 🎛️ **TR3000 Web 控制面板 + Studio 原生集成** | 网页一键改硬盘共享名、改 SMB/FTP 密码、改 TR3000 自身 Wi-Fi 热点与上级中继 Wi-Fi；提供 FastAPI `nas_routes.py` 模块**零 iframe 原生集成**进 `zero-studio-automation` 桌面与手机中控台（无微信/QQ 时手机端自动切换显示云盘） |
+| 🛡️ **全场景自愈看门狗（网盘 7×24 守护）** | WAN 断线/抖动、WiFi 射频卡死、EasyTier 掉线、关键服务退出、温度/内存/极端负载异常时自动恢复；支持每日 04:30 凌晨定时重启；带开机宽限、冷却与每小时重启上限，详见 [`docs/tr3000-net-watchdog.md`](docs/tr3000-net-watchdog.md) |
 
 ---
 
@@ -168,6 +170,32 @@ register_nas_routes(app, require_session)
 ```
 即可复用中控台登录态，实现无 `iframe`、免二次登录的纯原生云盘浏览、分享与 TR3000 设备管理；手机端中控台在检测到微信/QQ IM 网关离线时，自动隐藏消息页并切换显示原生云盘。
 
+### 六、全场景自愈看门狗（可选，强烈推荐）
+
+TR3000 长期无人值守运行、尤其长时间向 NAS 写盘时，可能遇到 WAN PHY 重协商失败、WiFi 射频卡死、EasyTier 掉线、ksmbd/USB I/O 阻塞等情况。仓库提供一套**纯 Shell + procd 的看门狗**，无需额外依赖，适合直接部署在路由器上：
+
+```sh
+scp router/tr3000-net-watchdog.sh  root@<TR3000_IP>:/usr/bin/tr3000-net-watchdog.sh
+scp router/tr3000-net-watchdog.init root@<TR3000_IP>:/etc/init.d/tr3000-net-watchdog
+ssh root@<TR3000_IP>
+chmod 755 /usr/bin/tr3000-net-watchdog.sh /etc/init.d/tr3000-net-watchdog
+sh -n /usr/bin/tr3000-net-watchdog.sh
+/usr/bin/tr3000-net-watchdog.sh --status
+/etc/init.d/tr3000-net-watchdog enable
+/etc/init.d/tr3000-net-watchdog start
+```
+
+默认规则（完整清单、环境变量与验证方法见 [`docs/tr3000-net-watchdog.md`](docs/tr3000-net-watchdog.md)）：
+
+- **WAN**：持续 90s 不通 → 复位 `eth0`；240s → 重启网络；600s → 自动重启；15 分钟抖动 ≥20 次 → 自动重启；仅 ISP 不通时只告警不重启。
+- **WiFi**：AP/服务/网桥异常或两路 radio 的 TX 计数持续停滞 → 先 `wifi down/up`，仍不恢复 → 自动重启（覆盖“SSID 消失但 hostapd 还活着”的射频卡死）。
+- **服务与组网**：关键进程缺失自动拉起；EasyTier 隧道不可达先重启 EasyTier，持续不通再重启整机。
+- **负载/温度/内存**：≥72°C/120s 或 ≥76°C/30s、内存 <20MB/90s、load ≥80/10 分钟 → 自动重启；普通高负载仅告警。
+- **凌晨定时重启**：每天 04:30–04:59 自动重启一次，清理长期运行后的射频/PHY/内核状态；可用 `NETWATCH_NIGHTLY_REBOOT=0` 关闭。
+- **保护数据**：USB/xhci/NTFS 瞬时错误与普通 SMB 写盘高负载只告警，不自动重启（夜间定时重启会中断写盘，请避开大文件拷贝）。
+
+> 看门狗只能恢复软件/协商类异常，不能修复物理损坏；如果反复触发，请按 [`docs/tr3000-stability-notes.md`](docs/tr3000-stability-notes.md) 检查网线/上游口、供电、散热、USB 硬盘与 NTFS。
+
 ---
 
 ## 📂 项目结构
@@ -181,7 +209,9 @@ register_nas_routes(app, require_session)
 │   ├── tr3000-mount.sh                    # 双硬盘 NTFS force+utf8 / exFAT 热插拔挂载
 │   ├── tr3000-sync-shares.sh              # 按 UUID 同步中文共享别名到 ksmbd
 │   ├── tr3000-disk-info.sh                # 硬盘分区与空间采集脚本
-│   └── tr3000-get-v6.sh                   # 公网 IPv6 地址采集脚本
+│   ├── tr3000-get-v6.sh                   # 公网 IPv6 地址采集脚本
+│   ├── tr3000-net-watchdog.sh             # 全场景自愈看门狗（WAN/WiFi/服务/温度/负载/夜间重启）
+│   └── tr3000-net-watchdog.init           # 看门狗 procd 启动脚本
 ├── vps/                                   # 公网 VPS 端服务源码（全脱敏）
 │   ├── file_server.py                     # 在线云盘、流式 ZIP 打包、分享链接与 IPv6 直连
 │   ├── panel_server.py                    # TR3000 网页控制面板（改名/改密/改 Wi-Fi）
@@ -192,6 +222,9 @@ register_nas_routes(app, require_session)
 ├── deploy/                                # 部署配置模板（全脱敏）
 │   ├── monitor_frpc.example.toml          # 监控机微信/QQ IM 网关穿透模板
 │   └── nginx-https-sni.example.conf       # 443 SNI 透明分流 + 多域名 HTTPS 模板
+├── docs/                                  # 文档与故障排查笔记
+│   ├── tr3000-net-watchdog.md             # 看门狗规则、安装、环境变量与验证
+│   └── tr3000-stability-notes.md          # RTL8221B/WiFi/USB-NTFS/温度等稳定性排查
 └── windows/                               # Windows 端辅助批处理工具
     ├── 01_修复同时连网线和WiFi上网.bat     # 锁定网卡跃点，插网线刷机不断 Wi-Fi
     ├── 03_外网电脑SMB挂载助手.bat          # 外网电脑快捷挂载 SMB 盘符
@@ -211,6 +244,12 @@ register_nas_routes(app, require_session)
    Windows 自带 FTP 客户端默认按 GBK 解码且不识别软链接。本方案通过 `mount --bind` 暴露实体文件夹，并在 `vps/ftp_server.py` 中默认使用 `gb18030`、收到 `OPTS UTF8 ON` 时自动切 `utf-8`，同时兼容 Windows 资源管理器与 FileZilla。
 4. **外网下载速度慢怎么办？**
    经过海外 VPS 中转时速度受跨国线路限制（约 1~2 MB/s）；给 TR3000 接入支持公网 IPv6（光猫改桥接）的高上行宽带后，网页端会自动触发 **IPv6 直连加速**，或通过 EasyTier 国内 P2P 直连打洞跑满家宽物理上行。
+5. **TR3000 用久了 WiFi 突然全部消失，但路由器还能 SSH？**
+   先检查 `iw dev` / `hostapd` 与两路 radio 的 TX 计数；若配置正常但搜索不到 SSID，多为射频/固件卡死，重启路由器可恢复。`router/tr3000-net-watchdog.sh` 会在 TX 计数停滞时先 `wifi down/up`，仍不恢复则自动重启；另可开启每日 04:30 定时重启。
+6. **WAN 反复掉线或只有 100Mbps / 重启后 WAN 不亮？**
+   见 [`docs/tr3000-stability-notes.md`](docs/tr3000-stability-notes.md)：优先换 Cat6 网线、换上游千兆口并检查光猫；启动日志若出现 `rtl822xb_config_init failed` / `SerDes setup timed out`，属于 RTL8221B 已知问题，必要时升级固件/内核或更换设备。
+7. **往 NAS 拷大文件时路由器很卡/SSH 掉线，是看门狗乱重启吗？**
+   看门狗对 USB/xhci/NTFS 瞬时错误和普通 SMB 高负载只告警不重启（load ≥80 持续 10 分钟才视为极端卡死）；此时 load 高多为 I/O wait/D 状态进程。请先停止写入，在 PC 上 `chkdsk` 相关 NTFS 分区，检查 USB 线与硬盘盒供电；SMB 写入尽量走 `eth1` 有线。详见稳定性笔记。
 
 ---
 

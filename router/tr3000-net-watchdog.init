@@ -1,0 +1,14 @@
+#!/bin/sh /etc/rc.common
+# TR3000 网络/服务看门狗 procd 服务
+USE_PROCD=1
+START=99
+STOP=10
+
+start_service() {
+    procd_open_instance tr3000-netwatch
+    procd_set_param command /usr/bin/tr3000-net-watchdog.sh
+    procd_set_param respawn 3600 5 5
+    procd_set_param stdout 0
+    procd_set_param stderr 0
+    procd_close_instance
+}
