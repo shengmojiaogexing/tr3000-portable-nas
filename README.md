@@ -45,6 +45,8 @@
 
 ---
 
+<a name="这是什么"></a>
+
 ## 💡 这是什么
 
 摄影师出外景、跑漫展或在家修图时，常面临几个痛点：
@@ -55,6 +57,8 @@
 本项目用一台巴掌大的 **Cudy TR3000 V1** 便携路由器 + 双盘位 USB 3.0 硬盘盒 + 一台低配公网 VPS，打通了从底层固件、硬件挂载到公网分享与工作室中控台原生集成的完整链路。
 
 ---
+
+<a name="核心特性"></a>
 
 ## ✨ 核心特性
 
@@ -71,6 +75,8 @@
 | 🛡️ **全场景自愈看门狗（网盘 7×24 守护）** | WAN 断线/抖动、WiFi 射频卡死、EasyTier 掉线、关键服务退出、温度/内存/极端负载异常时自动恢复；支持每日 04:30 凌晨定时重启；带开机宽限、冷却与每小时重启上限，详见 [`docs/tr3000-net-watchdog.md`](docs/tr3000-net-watchdog.md) |
 
 ---
+
+<a name="系统架构与工作原理"></a>
 
 ## ⚙️ 系统架构与工作原理
 
@@ -101,6 +107,8 @@
 
 ---
 
+<a name="服务与端口矩阵"></a>
+
 ## 🧩 服务与端口矩阵
 
 | 模块 | 监听端口 | 推荐域名 | 作用 |
@@ -115,6 +123,8 @@
 | **TR3000 IPv6 直连通道** | `18099` | — | TR3000 本地 `[::]:18099` 只读高速直连下载 |
 
 ---
+
+<a name="快速开始"></a>
 
 ## 🚀 快速开始
 
@@ -146,6 +156,8 @@
    opkg install ksmbd-server luci-app-ksmbd luci-i18n-ksmbd-zh-cn kmod-tun openssh-sftp-server
    ```
 3. 安装 [EasyTier](https://github.com/EasyTier/luci-app-easytier/releases)（`easytier-noweb` + `luci-app-easytier`）与 [Lucky](https://github.com/gdy666/luci-app-lucky/releases)（`arm64`），并在 `/etc/ksmbd/ksmbd.conf.template` 中关闭 `smb2 leases`、`oplocks`、`store dos attributes` 以完美兼容 WPS / Office 直接打开文档。
+
+<a name="三公网-vps-端部署"></a>
 
 ### 三、公网 VPS 端部署（云盘 / 分享 / FTP / 控制面板）
 
@@ -198,6 +210,8 @@ sh -n /usr/bin/tr3000-net-watchdog.sh
 
 ---
 
+<a name="项目结构"></a>
+
 ## 📂 项目结构
 
 ```text
@@ -234,6 +248,8 @@ sh -n /usr/bin/tr3000-net-watchdog.sh
 
 ---
 
+<a name="常见问题"></a>
+
 ## ❓ 常见问题
 
 1. **为什么 8TB NTFS 硬盘插上 TR3000 读不出来？**
@@ -252,6 +268,8 @@ sh -n /usr/bin/tr3000-net-watchdog.sh
    看门狗对 USB/xhci/NTFS 瞬时错误和普通 SMB 高负载只告警不重启（load ≥80 持续 10 分钟才视为极端卡死）；此时 load 高多为 I/O wait/D 状态进程。请先停止写入，在 PC 上 `chkdsk` 相关 NTFS 分区，检查 USB 线与硬盘盒供电；SMB 写入尽量走 `eth1` 有线。详见稳定性笔记。
 
 ---
+
+<a name="支持与赞赏"></a>
 
 ## ☕ 支持与赞赏
 
@@ -273,6 +291,8 @@ sh -n /usr/bin/tr3000-net-watchdog.sh
 </div>
 
 ---
+
+<a name="开源协议"></a>
 
 ## 📄 开源协议
 
